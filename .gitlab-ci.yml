@@ -1,0 +1,124 @@
+variables:
+  BUILD_DIR: buildlog
+  ARTIFACT: DO
+  USER: maryjong
+  HOST: 192.168.56.102
+  LOCATION: /usr/local/bin/
+
+
+stages: 
+  - build
+  - test
+  - integration_tests
+  - deploy
+  - notify
+
+build_do_project:
+  stage: build
+  script: 
+    - echo "Start building project DO6_CICD"
+    - cd src
+    - make 
+    - mkdir -p ../$BUILD_DIR
+    #- mv *.o ../$BUILD_DIR/
+    - mv DO ../$BUILD_DIR/ || { echo "File DO doesn't found"; "CI build stage status - Failed"; exit 1; }
+    - ls -l
+    - echo "Building project DO6_CICD is over !"
+
+  tags:
+    - ubuntu
+    - shell
+    - do6
+    - maryjong
+  artifacts: 
+    paths:
+      - buildlog/DO
+    expire_in: "30 days"
+
+code_style_check: 
+  stage: test
+  script:
+    - echo "Starting test for code style"
+    - cd src
+    - clang-format -n *.c
+    - echo "Testing is over."
+  tags:
+    - ubuntu
+    - shell
+    - do6
+    - maryjong
+
+integration_tests: 
+  stage: integration_tests
+  script:
+    - echo "Run integration_test..."
+    - ./src/run_tests.sh
+    - echo "Intagration tests is over"
+  tags:
+    - ubuntu
+    - shell
+    - do6
+    - maryjong
+  needs:
+    - build_do_project
+    - code_style_check
+    
+deploy_job:
+  stage: deploy
+  script:
+    - echo "Start to Deploying project"
+    - echo "Starting to copy DO to server"
+
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - eval $(ssh-agent -s)
+    
+    - ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+    - chmod 644 ~/.ssh/known_hosts
+    
+    - scp "$BUILD_DIR/$ARTIFACT" "$USER@$HOST:/home/$USER/" || { echo "Failed to copy"; exit 1; }
+
+    - ssh "$USER@$HOST" "sudo mv /home/$USER/DO /usr/local/bin/" || { echo "Failed to move file"; exit 1; }
+    
+    - echo "Deployment complete"
+  tags:
+    - ubuntu
+    - shell
+    - do6
+    - maryjong
+  needs:
+    - build_do_project
+    - integration_tests
+
+
+notify_job:
+  stage: notify
+  script:
+    - echo "Sending message"
+    - sh ./src/notify_bot.sh || { echo "Somting went wrong when sending message"; exit 1; }
+    - echo "Message sended check tg bot"
+  tags:
+    - ubuntu
+    - shell
+    - do6
+    - maryjong
+  needs:
+    - deploy_job
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
